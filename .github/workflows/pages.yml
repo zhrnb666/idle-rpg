@@ -24,8 +24,10 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps chromium webkit
       - run: npm run test:browser
+        env:
+          TEST_WEBKIT: '1'
       - run: npm run build
       - uses: actions/upload-pages-artifact@v3
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
@@ -45,3 +47,21 @@ jobs:
     steps:
       - uses: actions/deploy-pages@v4
         id: deployment
+      - name: 验证公开 HTTPS 页面
+        env:
+          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+        run: |
+          set -euo pipefail
+          site="${PAGE_URL%/}/"
+          [[ "$site" == https://* ]]
+          request() {
+            curl --fail --silent --show-error --location --max-time 20 --retry 8 --retry-delay 5 --retry-all-errors "$@"
+          }
+          request "$site" -o /tmp/game-index.html
+          grep -Fq '<title>凡人修仙传</title>' /tmp/game-index.html
+          request "${site}manifest.webmanifest" -o /tmp/game-manifest.json
+          jq -e '.display == "standalone" and .start_url == "./" and .scope == "./"' /tmp/game-manifest.json
+          request "${site}sw.js" -o /tmp/game-worker.js
+          grep -Fq "self.addEventListener('install'" /tmp/game-worker.js
+          request "${site}game/app.js" -D /tmp/game-app-headers.txt -o /tmp/game-app.js
+          grep -Eiq '^content-type:[[:space:]]*(application|text)/javascript' /tmp/game-app-headers.txt

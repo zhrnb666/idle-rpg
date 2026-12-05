@@ -32,7 +32,7 @@ test('角色进游戏后不操作也会积累修为、突破和入宗', async ({
   expect(failures).toEqual([])
 })
 
-test('子路径安装缓存后可断网重开，并在浏览器结算一年', async ({ page, context }) => {
+test('子路径安装缓存后可断网重开，并在浏览器结算一年', async ({ page, context, browserName }) => {
   await page.goto('./')
   await shelf(page)
   await expect(page.locator('#pwa-state')).toHaveText('离线资源已备妥。')
@@ -54,8 +54,10 @@ test('子路径安装缓存后可断网重开，并在浏览器结算一年', as
   await expect(reopened.locator('#player-name')).toHaveText('离尘')
   await expect(reopened.getByRole('heading', { name: '离线修炼报告' })).toBeVisible()
   await expect(reopened.locator('#report-content')).toContainText('1年')
-  const cached = await reopened.evaluate(() => performance.getEntriesByType('resource').map(r => r.name))
-  expect(cached.some(url => url.endsWith('/idle-rpg/game/worker.js'))).toBe(true)
+  if (browserName === 'chromium') {
+    const cached = await reopened.evaluate(() => performance.getEntriesByType('resource').map(r => r.name))
+    expect(cached.some(url => url.endsWith('/idle-rpg/game/worker.js'))).toBe(true)
+  }
   const savedRaw = await reopened.evaluate(key => localStorage.getItem(key), MASTER)
   const saved = decode(savedRaw)
   expect(saved.peak).toBeGreaterThan(84)

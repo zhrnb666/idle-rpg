@@ -29,7 +29,7 @@ self.addEventListener('fetch', event => {
   if (request.method !== 'GET' || !request.url.startsWith(base)) return
   if (request.mode === 'navigate') {
     const url = new URL(request.url)
-    if (url.pathname !== new URL(base).pathname && url.href !== home) return
+    if (url.pathname !== new URL(base).pathname && url.pathname !== new URL(home).pathname) return
     event.respondWith(caches.open(cacheName).then(cache => cache.match(home)).then(response => response || fetch(request)))
   } else if (assets.has(request.url)) {
     event.respondWith(caches.open(cacheName).then(cache => cache.match(request)).then(response => response || fetch(request)))

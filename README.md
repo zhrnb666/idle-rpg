@@ -24,18 +24,18 @@ iPhone 用户可在 Safari 通过「分享」→「添加到主屏幕」安装�
 
 ```sh
 npm test
-npx playwright install chromium
-npm run test:browser
+npx playwright install chromium webkit
+TEST_WEBKIT=1 npm run test:browser
 npm run build
 ```
 
-浏览器测试使用 GitHub Pages 风格的 `/idle-rpg/` 子路径，验证桌面与手机竖屏、自动成长、Service Worker 断网重开、一年离线推演，以及道籍导入、导出和恢复。可通过 `CHROMIUM_PATH=/usr/bin/chromium npm run test:browser` 使用已有 Chromium。iPhone 竖屏测试使用模拟视口，主屏幕安装使用真机 Safari 检验。
+浏览器测试使用 GitHub Pages 风格的 `/idle-rpg/` 子路径，验证桌面与手机竖屏、自动成长、Service Worker 断网重开、一年离线推演，以及道籍导入、导出和恢复。可通过 `CHROMIUM_PATH=/usr/bin/chromium npm run test:browser` 使用已有 Chromium。GitHub Actions 还会通过 iPhone 设备配置运行 WebKit 测试，真机 Safari 的主屏幕安装可按上面的说明操作。
 
 ## GitHub Pages 部署
 
 1. 在 GitHub 仓库打开 **Settings → Pages**，将 **Source** 设为 **GitHub Actions**。
 2. 将代码推送或合并到 `main`。也可在 **Actions → 测试与部署 GitHub Pages → Run workflow** 选择 `main` 手动运行。
-3. 测试和部署通过后，在工作流的 `github-pages` 环境查看实际网址。此仓库的标准项目网址为 `https://zhrnb666.github.io/idle-rpg/`。
+3. 工作流会检查公开 HTTPS 页面、安装清单和 Service Worker。部署通过后，在工作流的 `github-pages` 环境查看实际网址。此仓库的标准项目网址为 `https://zhrnb666.github.io/idle-rpg/`。
 4. 初次访问时保留项目网址末尾的斜杠。静态资源、Manifest 和 Service Worker 均使用相对路径，支持项目子路径及自定义域名。
 
 手动部署时可上传 `npm run build` 生成的整个 `dist/` 目录。游戏运行不需要 Node.js 服务、账号或付费 API。
