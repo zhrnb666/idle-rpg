@@ -1,12 +1,12 @@
-import { birth, equipment, exploreText, fightText, grade, hash, itemPower, relic, sect, slots, surroundings, technique, title } from './world.js'
+import { FIRST_REALM, birth, equipment, exploreText, fightText, grade, hash, isMortal, itemPower, relic, sect, slots, surroundings, technique, title } from './world.js'
 
 export const lanes = {
-  battle: { name: '斗法', ms: 14000, order: 1 },
-  explore: { name: '探索', ms: 21000, order: 2 },
-  quest: { name: '宗门任务', ms: 37000, order: 3 },
-  alchemy: { name: '炼丹', ms: 29000, order: 4 },
-  study: { name: '功法参悟', ms: 26000, order: 5 },
-  forge: { name: '炼器', ms: 51000, order: 6 }
+  battle: { name: '斗法', ms: 14000, order: 1, stage: FIRST_REALM },
+  explore: { name: '探索', ms: 21000, order: 2, stage: FIRST_REALM },
+  quest: { name: '宗门任务', ms: 37000, order: 3, stage: FIRST_REALM },
+  alchemy: { name: '炼丹', ms: 29000, order: 4, stage: 6 },
+  study: { name: '功法参悟', ms: 26000, order: 5, stage: FIRST_REALM },
+  forge: { name: '炼器', ms: 51000, order: 6, stage: 8 }
 }
 export const statNames = {
   fights: '斗法', wins: '胜场', explored: '探索', quests: '宗门任务', pills: '丹药炼服',
@@ -15,6 +15,8 @@ export const statNames = {
 }
 export const resourceNames = { stones: '灵石', herbs: '灵药', ore: '玄铁', merit: '宗门贡献', qi: '累计修为' }
 const LOG_LIMIT = 48
+export const unlockingStages = [...new Set(Object.values(lanes).map(lane => lane.stage))].sort((a, b) => a - b)
+export const WORLD_YEAR = 30000
 export const MAX_TIME = 8640000000000000
 const statOrder = Object.keys(statNames)
 const resourceOrder = Object.keys(resourceNames)
@@ -29,8 +31,9 @@ export function create(name, seed, now) {
     name: cleanName, seed: seed >>> 0, createdAt: now, savedAt: now, time: 0,
     stage: 0, peak: 0, work: 0, attempts: 0, lifeStart: 0, lives: 0, legacy: '0', combatEdge: 0,
     stats: empty(statOrder, 0), resources: empty(resourceOrder, '0'),
+    laneStarts: Object.fromEntries(unlockingStages.map(stage => [stage, null])),
     gear: slots.map(() => null), inheritances: [], milestones: [],
-    journal: [{ time: 0, order: 0, kind: '法缘', text: `${cleanName}踏入青岚山，结庐引气，始求长生。` }]
+    journal: [{ time: 0, order: 0, kind: '法缘', text: `${cleanName}循着乡人的传说走进青岚山，想寻访仙踪。` }]
   }
 }
 export const traits = state => birth(state.seed, state.lives)
@@ -57,7 +60,21 @@ function equip(state, item, slot) {
   if (!old || BigInt(item.score) >= BigInt(old.score)) state.gear[slot] = item
 }
 
+function updateLaneStarts(state) {
+  for (const stage of unlockingStages) {
+    state.laneStarts[stage] = state.stage >= stage ? state.laneStarts[stage] ?? state.time : null
+  }
+}
+
+const phaseFor = (state, lane) => state.laneStarts[lane.stage] % lane.ms
+function completedLaneCycles(state, lane, end) {
+  if (state.laneStarts[lane.stage] === null) return 0
+  const phase = phaseFor(state, lane)
+  return Math.floor((end - phase) / lane.ms) - Math.floor((state.time - phase) / lane.ms)
+}
+
 function cycles(state, end, events, journalFloor) {
+  if (isMortal(state.stage)) return
   const scale = qiRate(state.stage)
   const gift = traits(state)
   const stageSeed = hash(state.seed, state.stage, state.lives)
@@ -73,10 +90,12 @@ function cycles(state, end, events, journalFloor) {
   add(state, 'qi', BigInt(end - state.time) * scale)
 
   for (const [key, lane] of Object.entries(lanes)) {
-    const from = Math.floor(state.time / lane.ms)
-    const to = Math.floor(end / lane.ms)
-    if (from === to) continue
-    const count = to - from
+    const count = completedLaneCycles(state, lane, end)
+    if (!count) continue
+    const phase = phaseFor(state, lane)
+    const to = Math.floor((end - phase) / lane.ms)
+    const from = to - count
+    const firstQuest = key === 'quest' && !stats.quests ? from + 1 : -1
     const n = BigInt(count)
     switch (key) {
       case 'battle': {
@@ -95,7 +114,7 @@ function cycles(state, end, events, journalFloor) {
         add(state, 'herbs', n * (3n + BigInt(state.stage)))
         for (let slot = 0; slot < slots.length; slot++) {
           const index = lastMatch(to, slots.length, slot)
-          if (index > from) equip(state, equipment(state.seed, state.stage, slot, index), slot)
+          if (index > from) equip(state, equipment(state.seed, state.stage, slot, index, false, false, phase), slot)
         }
         const rareCount = countMultiples(from, to, rarePeriod, rareOffset)
         stats.rare += rareCount
@@ -106,11 +125,11 @@ function cycles(state, end, events, journalFloor) {
           // Five consecutive rare finds cover all slots when the stride is coprime to five.
           for (let index = last; index > from && index > last - slots.length * rarePeriod; index -= rarePeriod) {
             const slot = mod(index, slots.length)
-            equip(state, equipment(state.seed, state.stage, slot, index, true), slot)
+            equip(state, equipment(state.seed, state.stage, slot, index, true, false, phase), slot)
           }
           const first = Math.max(from + 1, last - 15 * rarePeriod)
           for (let index = last; index >= first; index -= rarePeriod) {
-            milestone(state, events, index * lane.ms, 12, '天授', `石门自启，一束玄光照出「${relic(state.seed, index)}」与一件天授灵宝。`)
+            milestone(state, events, index * lane.ms + phase, 12, '天授', `石门自启，一束玄光照出「${relic(state.seed, index)}」与一件天授灵宝。`)
           }
           const acquired = []
           for (let index = last; index >= first; index -= rarePeriod) acquired.unshift(relic(state.seed, index))
@@ -119,7 +138,6 @@ function cycles(state, end, events, journalFloor) {
         break
       }
       case 'quest':
-        // The first commission completes after the character joins at 37 seconds.
         stats.quests += count
         add(state, 'merit', n * (2n + BigInt(state.stage)))
         add(state, 'stones', n * scale * 4n)
@@ -136,13 +154,13 @@ function cycles(state, end, events, journalFloor) {
         add(state, 'ore', n * 2n)
         for (let slot = 0; slot < slots.length; slot++) {
           const index = lastMatch(to, slots.length, slot)
-          if (index > from) equip(state, equipment(state.seed, state.stage, slot, index, false, true), slot)
+          if (index > from) equip(state, equipment(state.seed, state.stage, slot, index, false, true, phase), slot)
         }
         break
     }
-    const begin = Math.max(from + 1, to - LOG_LIMIT + 1, Math.ceil(journalFloor / lane.ms))
+    const begin = Math.max(from + 1, to - LOG_LIMIT + 1, Math.ceil((journalFloor - phase) / lane.ms))
     for (let index = begin; index <= to; index++) {
-      const timestamp = index * lane.ms
+      const timestamp = index * lane.ms + phase
       const n = hash(stageSeed, index, key)
       const field = surroundings(state.seed, state.stage, index)
       let message
@@ -159,14 +177,15 @@ function cycles(state, end, events, journalFloor) {
           break
         }
         case 'quest':
-          if (index === 1) kind = '入宗'
-          message = index === 1 ? `山门为你而开，自此拜入${sect(state.seed)}，领了第一道玉牌。` : `已了结「${field.task}」一事，传功长老将功绩记入玉册。`
+          if (index === firstQuest) kind = '入宗'
+          message = index === firstQuest ? `山门为你而开，自此拜入${sect(state.seed)}，领了第一道玉牌。` : `已了结「${field.task}」一事，传功长老将功绩记入玉册。`
           break
         case 'alchemy': message = ['炉火渐敛，一枚凝气丹落入掌中，服下后灵息绵长。', '以灵泉调和药性，服下一炉养元丹，渐入定境。', '丹香散过洞口，你服下洗髓丹，缓缓炼去浊气。'][n % 3]; break
         case 'study': {
-          const name = technique(state.seed, index)
-          if (index % 8 === 0) kind = '顿悟'
-          message = index % 8 === 0 ? `心中一动，旧法与新篇相印，转修「${name}」。` : `静坐参详「${name}」，又推演明白了一处灵气流转。`
+          const study = stats.studies - (to - index)
+          const name = technique(state.seed, study)
+          if (study % 8 === 0) kind = '顿悟'
+          message = study % 8 === 0 ? `心中一动，旧法与新篇相印，转修「${name}」。` : `静坐参详「${name}」，又推演明白了一处灵气流转。`
           break
         }
         case 'forge': {
@@ -183,20 +202,20 @@ function cycles(state, end, events, journalFloor) {
   if (stats.salvaged > beforeSalvage) add(state, 'ore', BigInt(stats.salvaged - beforeSalvage))
 }
 
-function practiceGain(from, to) {
-  const doses = Math.floor(to / lanes.alchemy.ms) - Math.floor(from / lanes.alchemy.ms)
-  const studies = Math.floor(to / lanes.study.ms) - Math.floor(from / lanes.study.ms)
-  return to - from + doses * 1700 + studies * 900
+function practiceGain(state, end) {
+  const doses = completedLaneCycles(state, lanes.alchemy, end)
+  const studies = completedLaneCycles(state, lanes.study, end)
+  return end - state.time + doses * 1700 + studies * 900
 }
 
 function practiceEnd(state, end) {
   const needed = threshold(state) - state.work
-  if (practiceGain(state.time, end) < needed) return end
+  if (practiceGain(state, end) < needed) return end
   let lo = state.time
   let hi = end
   while (lo < hi) {
     const middle = lo + Math.floor((hi - lo) / 2)
-    if (practiceGain(state.time, middle) < needed) lo = middle + 1
+    if (practiceGain(state, middle) < needed) lo = middle + 1
     else hi = middle
   }
   return lo
@@ -212,30 +231,38 @@ function attune(state) {
 function transition(state, events) {
   if (state.work >= threshold(state)) {
     const roll = hash(state.seed, state.stage, state.lives, state.attempts) % 100
-    const tribulation = state.stage % 4 === 3
+    const mortal = isMortal(state.stage)
+    const tribulation = !mortal && state.stage % 4 === 3
     const odds = (tribulation ? 64 : 86) + Math.floor(traits(state).luck / 12)
     if (roll >= odds && state.attempts < 2) {
       state.attempts++
       state.stats.setbacks++
       state.work = Math.floor(state.work * 0.62)
-      event(events, state.time, 20, '失利', '灵台震荡，散去部分积修。护脉丹稳住气海，你重新入定。')
+      event(events, state.time, 20, '失利', mortal
+        ? '山风骤起，初觉的那一缕灵息转眼散尽。你照着石壁上的图示重试。'
+        : '灵台震荡，散去部分积修。你稳住呼吸，重新入定。')
     } else {
       state.work = 0
       state.attempts = 0
-      state.stage++
+      state.stage = mortal ? FIRST_REALM : state.stage + 1
+      updateLaneStarts(state)
       state.peak = Math.max(state.peak, state.stage)
       attune(state)
       state.stats.breakthroughs++
       const ascended = tribulation && state.stage >= 40
       if (ascended) state.stats.ascensions++
-      milestone(state, events, state.time, 20, ascended ? '飞升' : '突破',
-        tribulation ? `劫云散尽，霞光自云隙洒下。你踏入${title(state.stage)}。` : `灵息周行无碍，识海渐清。你已修至${title(state.stage)}。`)
+      const kind = mortal ? '入道' : ascended ? '飞升' : '突破'
+      const message = mortal
+        ? '你静坐于石壁前，终于将一缕天地灵气引入经脉，就此踏入炼气初期。'
+        : tribulation ? `劫云散尽，霞光自云隙洒下。你踏入${title(state.stage)}。` : `灵息周行无碍，识海渐清。你已修至${title(state.stage)}。`
+      milestone(state, events, state.time, 20, kind, message)
     }
   }
   if (state.time - state.lifeStart >= lifeSpan(state)) {
     state.lives++
     state.legacy = (BigInt(state.legacy) + BigInt(state.peak + 1) ** 2n).toString()
     state.stage = Math.max(0, state.peak - 2)
+    updateLaneStarts(state)
     state.work = 0
     state.attempts = 0
     state.lifeStart = state.time
@@ -254,7 +281,7 @@ export function advance(state, now) {
     const untilLife = state.lifeStart + lifeSpan(state)
     const end = practiceEnd(state, Math.min(target, untilLife))
     cycles(state, end, events, journalFloor)
-    state.work += practiceGain(state.time, end)
+    state.work += practiceGain(state, end)
     state.time = end
     transition(state, events)
     if (events.length > LOG_LIMIT * 8) events = recent(events)
@@ -270,15 +297,19 @@ function recent(events, limit = LOG_LIMIT) {
 }
 
 export function progress(state) {
-  return Object.fromEntries([
-    ['practice', [state.work, threshold(state)]],
-    ['breakthrough', [Math.max(0, state.work - threshold(state) * 0.62), threshold(state) * 0.38]],
-    ...Object.entries(lanes).map(([key, lane]) => [key, [state.time % lane.ms, lane.ms]])
-  ])
+  const goal = threshold(state)
+  const active = { practice: [state.work, goal] }
+  if (!isMortal(state.stage)) active.breakthrough = [Math.max(0, state.work - goal * 0.62), goal * 0.38]
+  for (const [key, lane] of Object.entries(lanes)) {
+    const start = state.laneStarts[lane.stage]
+    if (start !== null) active[key] = [(state.time - start) % lane.ms, lane.ms]
+  }
+  return active
 }
-export const currentWorld = state => surroundings(state.seed, state.stage, Math.floor(state.time / lanes.explore.ms) + 1)
-export const currentEnemy = state => surroundings(state.seed, state.stage, Math.floor(state.time / lanes.battle.ms) + 1).enemy
-export const currentTask = state => surroundings(state.seed, state.stage, Math.floor(state.time / lanes.quest.ms) + 1).task
+const nextField = (state, lane) => surroundings(state.seed, state.stage, Math.floor((state.time - phaseFor(state, lane)) / lane.ms) + 1)
+export const currentWorld = state => isMortal(state.stage) ? { world: '青岚山脉', site: '青岚山旧道' } : nextField(state, lanes.explore)
+export const currentEnemy = state => nextField(state, lanes.battle).enemy
+export const currentTask = state => nextField(state, lanes.quest).task
 export function character(state) {
   const gift = traits(state)
   // Fixed-point mantissa with a separate decimal exponent. Never expand the exponent.
@@ -309,6 +340,6 @@ export function report(before, after) {
     peak: title(after.peak), lives: after.lives - before.lives,
     stats: Object.fromEntries(statOrder.map(key => [key, after.stats[key] - before.stats[key]])),
     resources: Object.fromEntries(resourceOrder.map(key => [key, (BigInt(after.resources[key]) - BigInt(before.resources[key])).toString()])),
-    highlights: after.milestones.filter(item => item.time > before.time && ['天授', '突破', '飞升', '轮回'].includes(item.kind)).slice(-5)
+    highlights: after.milestones.filter(item => item.time > before.time && ['入道', '天授', '突破', '飞升', '轮回'].includes(item.kind)).slice(-5)
   }
 }

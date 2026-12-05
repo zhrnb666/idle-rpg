@@ -1,4 +1,4 @@
-import { MAX_TIME, lifeRemaining, resourceNames, statNames, threshold } from './engine.js'
+import { MAX_TIME, lifeRemaining, resourceNames, statNames, threshold, unlockingStages } from './engine.js'
 import { hash, slots } from './world.js'
 
 export const MASTER = 'fanren-idle.save.v1'
@@ -15,6 +15,9 @@ function valid(state) {
     || !integer(state.stage, 0, state.time) || !integer(state.peak, state.stage, state.time)
     || !integer(state.lives, 0, state.time) || !integer(state.attempts, 0, 2)
     || lifeRemaining(state) <= 0 || !decimal(state.legacy) || !integer(state.combatEdge, 0, 10) || !integer(state.work, 0, threshold(state) - 1)) return false
+  if (state.laneStarts !== undefined && (!state.laneStarts || typeof state.laneStarts !== 'object'
+    || unlockingStages.some(stage => state.stage >= stage
+      ? !integer(state.laneStarts[stage], 0, state.time) : state.laneStarts[stage] !== null))) return false
   if (!state.stats || Object.keys(statNames).some(k => !integer(state.stats[k], 0, state.time))
     || state.stats.wins > state.stats.fights || state.stats.salvaged > state.stats.drops
     || !state.resources || Object.keys(resourceNames).some(k => !decimal(state.resources[k]))) return false
@@ -50,6 +53,9 @@ export function decode(raw) {
     name: state.name, seed: state.seed, createdAt: state.createdAt, savedAt: state.savedAt, time: state.time,
     stage: state.stage, peak: state.peak, work: state.work, attempts: state.attempts, lifeStart: state.lifeStart,
     lives: state.lives, legacy: state.legacy, combatEdge: state.combatEdge,
+    // Existing characters keep their schedule for activities already unlocked.
+    laneStarts: Object.fromEntries(unlockingStages.map(stage => [stage,
+      state.laneStarts ? state.laneStarts[stage] : state.stage >= stage ? 0 : null])),
     stats: Object.fromEntries(Object.keys(statNames).map(k => [k, state.stats[k]])),
     resources: Object.fromEntries(Object.keys(resourceNames).map(k => [k, state.resources[k]])),
     gear: state.gear.map(item => item && ({ name: item.name, affix: item.affix, rare: item.rare, rank: item.rank, stage: item.stage, cycle: item.cycle, score: item.score })),

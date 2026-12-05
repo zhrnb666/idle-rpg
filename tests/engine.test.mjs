@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { advance, character, create, progress, report, threshold } from '../game/engine.js'
+import { WORLD_YEAR, advance, character, create, lanes, lifeRemaining, progress, report, threshold } from '../game/engine.js'
 import { birth, equipment, grade, hash, realm, realms, title } from '../game/world.js'
 
 const start = 1796480000000
@@ -33,8 +33,8 @@ test('离线一年使用同一规则并完整结算、性能远快于逐秒模�
   assert.deepEqual(bulk, monthly)
   const result = report(before, bulk)
   assert.equal(result.duration, year)
-  assert.equal(result.stats.fights, Math.floor(year / 14000))
-  assert.equal(result.stats.explored, Math.floor(year / 21000))
+  assert.equal(result.stats.fights, Math.floor((year - bulk.laneStarts[lanes.battle.stage]) / lanes.battle.ms))
+  assert.equal(result.stats.explored, Math.floor((year - bulk.laneStarts[lanes.explore.stage]) / lanes.explore.ms))
   assert.ok(result.stats.ascensions > 0)
   assert.ok(result.stats.rare > 0)
   assert.ok(result.lives > 0)
@@ -84,18 +84,22 @@ test('首次扣关、惩罚、保底突破、宗门和器物均自动执行', ()
 })
 
 test('时间回拨和零时长不会重算，活动恰在边界结算一次', () => {
-  const person = advance(actor(), start + 13999)
+  const person = actor()
+  while (person.stage < lanes.battle.stage) advance(person, person.savedAt + threshold(person) - person.work)
+  const firstFight = person.savedAt + lanes.battle.ms
+  advance(person, firstFight - 1)
   assert.equal(person.stats.fights, 0)
-  advance(person, start + 14000)
+  advance(person, firstFight)
   assert.equal(person.stats.fights, 1)
   const snapshot = structuredClone(person)
-  advance(person, start + 14000)
-  advance(person, start + 9000)
+  advance(person, firstFight)
+  advance(person, firstFight - 1000)
   assert.deepEqual(person, snapshot)
 })
 
 test('无限扩展境界、品阶与世界可重现，隐藏体质和灵根可被抽取', () => {
-  assert.equal(title(0), '凡人初期')
+  assert.deepEqual([0, 1, 2, 3].map(title), ['凡人', '凡人', '凡人', '凡人'])
+  assert.equal(title(4), '炼气初期')
   assert.equal(title(83), '道祖圆满')
   assert.notEqual(realm(84), realm(148))
   assert.notEqual(grade(900000), grade(900016))
@@ -104,4 +108,32 @@ test('无限扩展境界、品阶与世界可重现，隐藏体质和灵根可�
   assert.ok(gifts.some(gift => gift.rare))
   assert.ok(new Set(gifts.map(gift => gift.body)).size >= 8)
   assert.deepEqual(equipment(44, 951, 3, 8, true), equipment(44, 951, 3, 8, true))
+})
+
+test('凡人只寻仙缘，炼气后期和筑基各自起算工期', () => {
+  const person = actor()
+  assert.equal(lifeRemaining(person) / WORLD_YEAR, 90)
+  advance(person, start + threshold(person) - 1)
+  assert.deepEqual(Object.keys(progress(person)), ['practice'])
+  assert.ok(Object.values(person.stats).every(value => value === 0))
+  assert.ok(Object.values(person.resources).every(value => value === '0'))
+  assert.ok(person.gear.every(item => item === null))
+
+  for (const [key, count] of [['alchemy', 'pills'], ['forge', 'forged']]) {
+    const lane = lanes[key]
+    while (person.stage < lane.stage) {
+      assert.equal(progress(person)[key], undefined)
+      advance(person, person.savedAt + 1)
+      const next = Math.min(person.savedAt + threshold(person) - person.work, start + hour)
+      advance(person, next)
+    }
+    const unlocked = person.laneStarts[lane.stage]
+    assert.ok(unlocked > 0)
+    advance(person, start + unlocked + lane.ms - 1)
+    assert.equal(person.stats[count], 0)
+    advance(person, start + unlocked + lane.ms)
+    assert.equal(person.stats[count], 1)
+    assert.ok(person.journal.some(entry => entry.time === unlocked + lane.ms && entry.kind === lane.name))
+  }
+  assert.ok(person.milestones.some(entry => entry.kind === '入道' && entry.text.includes('炼气初期')))
 })

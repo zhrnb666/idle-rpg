@@ -1,6 +1,6 @@
-import { advance, character, create, currentEnemy, currentTask, currentWorld, lanes, progress, report, resourceNames, statNames } from './engine.js'
+import { WORLD_YEAR, advance, character, create, currentEnemy, currentTask, currentWorld, lanes, progress, report, resourceNames, statNames } from './engine.js'
 import { BACKUP, MASTER, decode, encode, load, write } from './storage.js'
-import { grade, itemPower, slots, title } from './world.js'
+import { grade, isMortal, slots, title } from './world.js'
 
 const byId = id => document.getElementById(id)
 const text = (id, value) => { byId(id).textContent = value }
@@ -13,9 +13,9 @@ function node(tag, value, className) {
 const show = (id, visible) => { byId(id).hidden = !visible }
 const worldAge = new Intl.NumberFormat('zh-Hans')
 const realTime = new Intl.DateTimeFormat('zh-Hans', { dateStyle: 'medium', timeStyle: 'short' })
-const major = new Set(['入宗', '奇遇', '顿悟', '突破', '飞升', '轮回', '天授'])
+const major = new Set(['入道', '入宗', '奇遇', '顿悟', '突破', '飞升', '轮回', '天授'])
 const supreme = new Set(['飞升', '轮回', '天授'])
-const preview = create('无名修士', 17, 0)
+const preview = create('无名访客', 17, 0)
 const pages = ['practice', 'character', 'journey', 'archive']
 let page = 'practice'
 let state = null
@@ -52,6 +52,13 @@ function duration(ms) {
   }
   return parts.slice(0, 3).join('')
 }
+function lifespan(ms) {
+  const months = Math.max(0, Math.floor(ms / (WORLD_YEAR / 12)))
+  const years = Math.floor(months / 12)
+  const remainder = months % 12
+  if (!months) return '不足一月'
+  return [years ? `${worldAge.format(years)} 年` : '', remainder ? `${remainder} 个月` : ''].filter(Boolean).join(' ')
+}
 function details(id, pairs) {
   const target = byId(id)
   const children = pairs.map(([key, value]) => {
@@ -65,7 +72,7 @@ function timeline(id, journal, length) {
   const result = journal.slice(-length).reverse().map(item => {
     const li = node('li', undefined, supreme.has(item.kind) ? 'special supreme' : major.has(item.kind) ? 'special' : '')
     const top = node('div')
-    top.append(node('b', item.kind), node('time', duration(item.time)))
+    top.append(node('b', item.kind), node('time', `第${worldAge.format(Math.floor(item.time / WORLD_YEAR) + 1)}年`))
     li.append(top, node('p', item.text))
     return li
   })
@@ -101,45 +108,65 @@ const activityRows = Object.fromEntries(activityMeta.map(([key, icon, name]) => 
   content.append(header, track)
   row.append(node('span', icon, 'act-icon'), content)
   byId('activities').append(row)
-  return [key, { caption, number, bar, track }]
+  return [key, { row, label, caption, number, bar, track }]
 }))
 
 function drawPractice(person, actor, world) {
+  const mortal = isMortal(person.stage)
+  text('summary-realm-label', mortal ? '身份' : '当前境界')
   text('summary-realm', title(person.stage))
-  text('summary-life', duration(actor.remaining))
+  text('summary-life', lifespan(actor.remaining))
+  text('flow-title', mortal ? '寻觅仙缘' : '自行修炼')
+  const practiceLabel = mortal ? '寻访仙踪' : '修为积累'
+  activityRows.practice.label.firstChild.nodeValue = practiceLabel
+  activityRows.practice.track.setAttribute('aria-label', practiceLabel)
   text('summary-lives', `${person.lives} 世`)
   const descriptors = {
-    practice: '引气归元', breakthrough: person.attempts ? '调息再冲关' : '静候气满',
+    practice: mortal ? (person.attempts ? '再试引气' : '访山问道') : '引气归元', breakthrough: person.attempts ? '调息再冲关' : '静候气满',
     battle: currentEnemy(person), explore: world.site,
     quest: person.stats.quests ? currentTask(person) : '叩问山门',
     alchemy: '调候炉火', study: actor.knowledge, forge: '温养本命法器'
   }
-  for (const [key, [current, total]] of Object.entries(progress(person))) {
-    const row = activityRows[key]
+  const active = progress(person)
+  for (const [key, row] of Object.entries(activityRows)) {
+    const metric = active[key]
+    row.row.hidden = !metric
+    if (!metric) continue
+    const [current, total] = metric
     const percent = Math.min(100, Math.floor(current / total * 100))
     row.caption.textContent = descriptors[key]
     row.number.textContent = percent + '%'
     row.bar.style.width = percent + '%'
     row.track.setAttribute('aria-valuenow', percent)
   }
-  details('identity', [['灵根', actor.root], ['体质', actor.body], ['悟性', actor.insight], ['气运', actor.luck], ['出身', actor.origin], ['宗门', actor.sect]])
+  details('identity', [['灵根', actor.root], ['体质', actor.body], ['悟性', actor.insight], ['气运', actor.luck], ['出身', actor.origin], ['宗门', mortal ? '未入宗门' : actor.sect]])
 }
 
 function drawCharacter(person, actor) {
-  details('attributes', [['道号', person.name], ['境界', title(person.stage)], ['剩余寿元', duration(actor.remaining)],
+  const mortal = isMortal(person.stage)
+  const cultivation = mortal ? [] : [
     ['累计修为', niceNumber(person.resources.qi)], ['神识', niceNumber(actor.spirit)],
     ['肉身', niceNumber(actor.bodyPower)], ['攻击', niceNumber(actor.attack)], ['防御', niceNumber(actor.defense)],
-    ['速度', niceNumber(actor.speed)], ['气运', actor.luck], ['悟性', actor.insight], ['轮回道蕴', niceNumber(person.legacy)]])
+    ['速度', niceNumber(actor.speed)], ['轮回道蕴', niceNumber(person.legacy)]
+  ]
+  details('attributes', [['道号', person.name], [mortal ? '身份' : '境界', title(person.stage)],
+    ['剩余寿元', lifespan(actor.remaining)], ['气运', actor.luck], ['悟性', actor.insight], ...cultivation])
   const current = node('p')
-  current.append(node('strong', actor.knowledge), document.createTextNode(` · 第${actor.knowledgeVolume}卷 · 第${actor.knowledgeLevel}层`))
-  byId('techniques').replaceChildren(current, node('p', person.inheritances.length ? person.inheritances.slice().reverse().join('、') : '尚未寻得古修传承。'))
-  const gear = person.gear.map((item, slot) => {
+  if (mortal) {
+    current.textContent = '尚未引气入体。'
+    byId('techniques').replaceChildren(current)
+  } else {
+    current.append(node('strong', actor.knowledge), document.createTextNode(` · 第${actor.knowledgeVolume}卷 · 第${actor.knowledgeLevel}层`))
+    byId('techniques').replaceChildren(current, node('p', person.inheritances.length ? person.inheritances.slice().reverse().join('、') : '尚未寻得古修传承。'))
+  }
+  const gear = person.gear.map((storedItem, slot) => {
+    const item = mortal ? null : storedItem
     const card = node('article', undefined, item?.rare ? 'rare' : '')
     const description = node('div')
     description.append(node('span', slots[slot]), node('h3', item?.name ?? '虚位以待'))
     if (item) {
       const upgrades = Math.floor(person.stats.forged / slots.length)
-      description.append(node('small', `${item.affix} · 器力 ${niceNumber(itemPower(item))} · 温养 ${upgrades} 次`))
+      description.append(node('small', `${item.affix}${upgrades ? ` · 温养 ${upgrades} 次` : ''}`))
     }
     card.append(description, node('span', item ? grade(item.rank) : '空置', 'badge'))
     return card
@@ -149,9 +176,11 @@ function drawCharacter(person, actor) {
 }
 
 function drawJourney(person, actor, world) {
-  details('sect', [['所处世界', world.world], ['当前探索', world.site], ['斗法对手', currentEnemy(person)], ['宗门', actor.sect],
-    ['宗门地位', actor.standing], ['当前委托', currentTask(person)], ['宗门贡献', niceNumber(person.resources.merit)]])
-  details('statistics', [['历练时长', duration(person.time)], ['最高境界', title(person.peak)], ['轮回次数', person.lives],
+  const mortal = isMortal(person.stage)
+  const encounters = mortal ? [] : [['斗法对手', currentEnemy(person)], ['宗门', actor.sect],
+    ['宗门地位', actor.standing], ['当前委托', currentTask(person)], ['宗门贡献', niceNumber(person.resources.merit)]]
+  details('sect', [['所处世界', world.world], ['当前去处', world.site], ...encounters])
+  details('statistics', [['历练时长', duration(person.time)], ['最高境界', isMortal(person.peak) ? '尚未入道' : title(person.peak)], ['轮回次数', person.lives],
     ...Object.entries(statNames).map(([key, name]) => [name, niceNumber(person.stats[key])])])
 }
 
@@ -159,11 +188,12 @@ function render() {
   const person = state ?? preview
   const actor = character(person)
   const world = currentWorld(person)
-  text('status', working ? '推演离线岁月' : state ? '自动修行中' : '未立道籍')
+  const mortal = isMortal(person.stage)
+  text('status', working ? '推演离线岁月' : state ? (mortal ? '寻访仙缘中' : '自动修行中') : '未立道籍')
   text('flow-status', working ? '正在推演' : state ? '持续运转' : '待入道')
   text('hero-world', world.world)
   text('hero-life', `第${person.lives + 1}世`)
-  text('hero-copy', state ? `${actor.origin} · ${actor.root} · ${actor.sect}` : '一息入道，万古修行。')
+  text('hero-copy', state ? `${actor.origin} · ${actor.root}${mortal ? '' : ` · ${actor.sect}`}` : '一息入道，万古修行。')
   text('player-name', person.name)
   text('hero-realm', title(person.stage))
   show('create-form', !state)

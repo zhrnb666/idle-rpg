@@ -1,6 +1,8 @@
 export const realms = '凡人 炼气 筑基 金丹 元婴 化神 炼虚 合体 大乘 渡劫 人仙 地仙 天仙 真仙 玄仙 金仙 太乙金仙 大罗金仙 仙王 仙帝 道祖'.split(' ')
 export const slots = ['飞剑', '法衣', '法宝', '戒指', '玉佩']
 export const grades = '凡品 灵品 玄品 地品 天品 仙品 圣品 道品'.split(' ')
+export const FIRST_REALM = 4
+export const isMortal = stage => stage < FIRST_REALM
 export const layers = ['初期', '中期', '后期', '圆满']
 const origins = '山村药童 江湖游侠 没落世家 渔舟孤子 古寺俗徒 边城铁匠 荒山樵夫 流落书生 海商遗孤 剑冢守人'.split(' ')
 const roots = '五行杂灵根 金木双灵根 水火双灵根 厚土灵根 青木灵根 离火灵根 玄水灵根 庚金灵根'.split(' ')
@@ -38,7 +40,7 @@ export function realm(stage) {
   const depth = rank - realms.length
   return `${prefixes[depth % prefixes.length]}·第${Math.floor(depth / prefixes.length) + 1}重${pick(['界主', '天尊', '道君', '圣皇'], depth)}`
 }
-export const title = stage => `${realm(stage)}${pick(layers, stage)}`
+export const title = stage => isMortal(stage) ? '凡人' : `${realm(stage)}${pick(layers, stage)}`
 export const grade = rank => grades[rank] ?? `${pick(prefixes, rank)}道器·${rank - grades.length + 1}阶`
 
 export function birth(seed, lives = 0) {
@@ -74,10 +76,10 @@ export function technique(seed, count) {
 export const relic = (seed, index) => pick(inheritances, hash(seed, index, '传承'))
 export const exploreText = (world, n) => `你${pick(approaches, n)}，踏入${world.site}，${pick(finds, hash(n, 2))}。`
 export const fightText = (world, won, n) => `与${world.enemy}交手，${pick(won ? victories : retreats, n)}。`
-export function equipment(seed, stage, slot, cycle, rare = false, forged = false) {
+export function equipment(seed, stage, slot, cycle, rare = false, forged = false, phase = 0) {
   const n = hash(seed, stage, slot, cycle, forged)
   const effectiveStage = BigInt(stage + (rare ? 5 : 0))
-  const timestamp = BigInt(cycle) * (forged ? 51000n : 21000n)
+  const timestamp = BigInt(cycle) * (forged ? 51000n : 21000n) + BigInt(phase)
   const score = effectiveStage * 18000000000000000n + timestamp * 2n + BigInt(forged)
 
   const rank = Math.floor(stage / 6) + (rare ? 3 : 0)
