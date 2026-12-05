@@ -22,8 +22,14 @@ test('角色进游戏后不操作也会积累修为、突破和入宗', async ({
   await expect(page.locator('#summary-realm')).not.toHaveText('凡人初期')
   await expect(page.locator('#identity')).toContainText(/玄霄|青云|听雨|药王|太乙|万法|星海/)
   await expect(page.getByRole('progressbar')).toHaveCount(8)
+  const overview = page.getByRole('region', { name: '修行总览' })
+  for (const metric of ['当前境界', '剩余寿元', '轮回次数']) {
+    await expect(overview.getByText(metric, { exact: true })).toBeVisible()
+  }
+  await expect(overview).not.toContainText('战力')
   await page.getByRole('navigation').getByRole('link', { name: '养成' }).click()
   await expect(page.getByRole('heading', { name: '随身法器' })).toBeVisible()
+  await expect(page.locator('#attributes')).not.toContainText('战力')
   await expect(page.locator('#equipment article').filter({ hasNotText: '虚位以待' })).not.toHaveCount(0)
   await page.getByRole('navigation').getByRole('link', { name: '游历' }).click()
   await expect(page.locator('#full-log')).toContainText('斗法')

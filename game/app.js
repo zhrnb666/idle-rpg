@@ -106,7 +106,6 @@ const activityRows = Object.fromEntries(activityMeta.map(([key, icon, name]) => 
 
 function drawPractice(person, actor, world) {
   text('summary-realm', title(person.stage))
-  text('summary-power', niceNumber(actor.power))
   text('summary-life', duration(actor.remaining))
   text('summary-lives', `${person.lives} 世`)
   const descriptors = {
@@ -128,7 +127,7 @@ function drawPractice(person, actor, world) {
 
 function drawCharacter(person, actor) {
   details('attributes', [['道号', person.name], ['境界', title(person.stage)], ['剩余寿元', duration(actor.remaining)],
-    ['累计修为', niceNumber(person.resources.qi)], ['战力', niceNumber(actor.power)], ['神识', niceNumber(actor.spirit)],
+    ['累计修为', niceNumber(person.resources.qi)], ['神识', niceNumber(actor.spirit)],
     ['肉身', niceNumber(actor.bodyPower)], ['攻击', niceNumber(actor.attack)], ['防御', niceNumber(actor.defense)],
     ['速度', niceNumber(actor.speed)], ['气运', actor.luck], ['悟性', actor.insight], ['轮回道蕴', niceNumber(person.legacy)]])
   const current = node('p')
