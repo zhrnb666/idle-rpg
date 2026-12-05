@@ -124,7 +124,7 @@ test('凡人只寻仙缘，炼气后期和筑基各自起算工期', () => {
     while (person.stage < lane.stage) {
       assert.equal(progress(person)[key], undefined)
       advance(person, person.savedAt + 1)
-      const next = Math.min(person.savedAt + threshold(person) - person.work, start + hour)
+      const next = person.savedAt + threshold(person) - person.work
       advance(person, next)
     }
     const unlocked = person.laneStarts[lane.stage]
@@ -136,4 +136,18 @@ test('凡人只寻仙缘，炼气后期和筑基各自起算工期', () => {
     assert.ok(person.journal.some(entry => entry.time === unlocked + lane.ms && entry.kind === lane.name))
   }
   assert.ok(person.milestones.some(entry => entry.kind === '入道' && entry.text.includes('炼气初期')))
+})
+
+test('筑基和金丹比炼气耗时更久，每重小境界也逐步变慢', () => {
+  const sample = actor(17)
+  const cost = stage => threshold({ ...sample, stage })
+  assert.ok(cost(0) >= 120000)
+  assert.ok(cost(4) >= 300000)
+  assert.ok(cost(8) >= cost(4) * 1.5)
+  assert.ok(cost(12) >= cost(8) * 1.5)
+  assert.ok(cost(40) > 4 * hour)
+  for (let stage = 4; stage < 200; stage++) assert.ok(cost(stage + 1) > cost(stage))
+  const afterDay = advance(sample, start + day)
+  assert.ok(afterDay.peak >= 12)
+  assert.ok(afterDay.peak < 40)
 })

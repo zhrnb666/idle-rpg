@@ -4,7 +4,7 @@ const base = self.registration.scope
 const home = new URL('./index.html', base).href
 const files = [
   './index.html', './style.css', './manifest.webmanifest',
-  './game/app.js', './game/engine.js', './game/storage.js', './game/world.js', './game/worker.js',
+  './game/app.js', './game/engine.js', './game/numbers.js', './game/storage.js', './game/world.js', './game/worker.js',
   './assets/mountains.webp', './assets/icon-192.png', './assets/icon-512.png', './assets/apple-touch-icon.png'
 ].map(path => new URL(path, base).href)
 const assets = new Set(files)

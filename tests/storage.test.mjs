@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { advance, create } from '../game/engine.js'
+import { advance, create, previousThreshold, threshold } from '../game/engine.js'
 import { BACKUP, MASTER, decode, encode, load, write } from '../game/storage.js'
+import { hash } from '../game/world.js'
 
 const storage = () => {
   const data = new Map()
@@ -60,17 +61,26 @@ test('另一页面的存档和写入失败不会覆盖已有主档', () => {
   assert.equal(memory.getItem(BACKUP), original.raw)
 })
 
-test('旧版道籍保留进度、收获和已开启的活动排程', () => {
-  const established = advance(player(), start + 600000)
+function oldSave(state) {
+  const payload = JSON.stringify(state)
+  return JSON.stringify({ version: 1, payload, checksum: hash(payload).toString(16) })
+}
+
+test('旧版道籍按原进度比例换算，并保留收获和活动排程', () => {
+  const established = advance(player(), start + 4 * 3600000)
   const { laneStarts, ...legacy } = established
-  const restored = decode(encode(legacy))
-  assert.deepEqual(restored, { ...legacy, laneStarts: { 4: 0, 6: 0, 8: 0 } })
+  const oldGoal = previousThreshold(legacy)
+  legacy.work = Math.floor(oldGoal * 0.63)
+  const expectedWork = Math.floor(legacy.work / oldGoal * threshold(legacy))
+  const restored = decode(oldSave(legacy))
+  assert.deepEqual(restored, { ...legacy, work: expectedWork, laneStarts: { 4: 0, 6: 0, 8: 0 } })
+  assert.deepEqual(decode(oldSave({ ...legacy, laneStarts })).laneStarts, laneStarts)
   advance(restored, restored.savedAt + 120000)
   assert.ok(restored.stats.forged > legacy.stats.forged)
   assert.deepEqual(decode(encode(restored)), restored)
 
   const { laneStarts: oldSchedule, ...young } = player()
-  const mortal = decode(encode(young))
+  const mortal = decode(oldSave(young))
   assert.deepEqual(mortal.laneStarts, { 4: null, 6: null, 8: null })
   advance(mortal, start + 14000)
   assert.equal(mortal.stats.fights, 0)

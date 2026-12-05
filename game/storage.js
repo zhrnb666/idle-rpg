@@ -1,20 +1,20 @@
-import { MAX_TIME, lifeRemaining, resourceNames, statNames, threshold, unlockingStages } from './engine.js'
+import { MAX_TIME, lifeRemaining, previousThreshold, resourceNames, statNames, threshold, unlockingStages } from './engine.js'
 import { hash, slots } from './world.js'
 
 export const MASTER = 'fanren-idle.save.v1'
 export const BACKUP = 'fanren-idle.backup.v1'
-const version = 1
+const version = 2
 const integer = (value, min = 0, max = Number.MAX_SAFE_INTEGER) => Number.isSafeInteger(value) && value >= min && value <= max
 const string = (value, limit) => typeof value === 'string' && value.length > 0 && value.length <= limit
 const decimal = value => typeof value === 'string' && /^(0|[1-9][0-9]{0,127})$/.test(value)
 
-function valid(state) {
+function valid(state, workThreshold) {
   if (!state || !string(state.name, 16) || !state.name.trim() || !integer(state.seed, 0, 0xffffffff)
     || !integer(state.createdAt, 0, MAX_TIME) || !integer(state.savedAt, state.createdAt, MAX_TIME)
     || state.time !== state.savedAt - state.createdAt || !integer(state.lifeStart, 0, state.time)
     || !integer(state.stage, 0, state.time) || !integer(state.peak, state.stage, state.time)
     || !integer(state.lives, 0, state.time) || !integer(state.attempts, 0, 2)
-    || lifeRemaining(state) <= 0 || !decimal(state.legacy) || !integer(state.combatEdge, 0, 10) || !integer(state.work, 0, threshold(state) - 1)) return false
+    || lifeRemaining(state) <= 0 || !decimal(state.legacy) || !integer(state.combatEdge, 0, 10) || !integer(state.work, 0, workThreshold(state) - 1)) return false
   if (state.laneStarts !== undefined && (!state.laneStarts || typeof state.laneStarts !== 'object'
     || unlockingStages.some(stage => state.stage >= stage
       ? !integer(state.laneStarts[stage], 0, state.time) : state.laneStarts[stage] !== null))) return false
@@ -43,15 +43,21 @@ export function decode(raw) {
   if (!string(raw, 512000)) throw new Error('没有可用的存档，或存档过大')
   let wrapper
   try { wrapper = JSON.parse(raw) } catch { throw new Error('存档格式无法读取') }
-  if (wrapper?.version !== version || typeof wrapper.payload !== 'string') throw new Error('存档版本无法识别')
+  if (![1, version].includes(wrapper?.version) || typeof wrapper.payload !== 'string') throw new Error('存档版本无法识别')
   if (hash(wrapper.payload).toString(16) !== wrapper.checksum) throw new Error('存档校验失败')
   let state
   try { state = JSON.parse(wrapper.payload) } catch { throw new Error('存档内容无法读取') }
-  if (!valid(state)) throw new Error('存档中的修行记录不完整')
+  const legacy = wrapper.version === 1
+  const workThreshold = legacy ? previousThreshold : threshold
+  if (!valid(state, workThreshold)) throw new Error('存档中的修行记录不完整')
+  // Use integer arithmetic to keep the old share of the bar even at large stages.
+  const work = legacy
+    ? Number(BigInt(state.work) * BigInt(threshold(state)) / BigInt(workThreshold(state)))
+    : state.work
   // Whitelist persisted fields so imported files cannot introduce arbitrary state.
   return {
     name: state.name, seed: state.seed, createdAt: state.createdAt, savedAt: state.savedAt, time: state.time,
-    stage: state.stage, peak: state.peak, work: state.work, attempts: state.attempts, lifeStart: state.lifeStart,
+    stage: state.stage, peak: state.peak, work, attempts: state.attempts, lifeStart: state.lifeStart,
     lives: state.lives, legacy: state.legacy, combatEdge: state.combatEdge,
     // Existing characters keep their schedule for activities already unlocked.
     laneStarts: Object.fromEntries(unlockingStages.map(stage => [stage,

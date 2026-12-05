@@ -1,4 +1,5 @@
 import { WORLD_YEAR, advance, character, create, currentEnemy, currentTask, currentWorld, lanes, progress, report, resourceNames, statNames } from './engine.js'
+import { formatCount } from './numbers.js'
 import { BACKUP, MASTER, decode, encode, load, write } from './storage.js'
 import { grade, isMortal, slots, title } from './world.js'
 
@@ -31,15 +32,6 @@ let storageAvailable = true
 function announce(message) {
   text('notice', message)
   show('notice', Boolean(message))
-}
-function niceNumber(value) {
-  const coefficient = typeof value === 'object' ? value.coefficient : BigInt(value)
-  const base = typeof value === 'object' ? value.exponent : 0
-  const digits = coefficient.toString()
-  const magnitude = digits.length - 1 + base
-  if (magnitude < 5) return worldAge.format(Number(coefficient) * 10 ** base)
-  const withPrecision = digits.padEnd(4, '0')
-  return `${withPrecision[0]}.${withPrecision.slice(1, 4)} × 10^${magnitude}`
 }
 function duration(ms) {
   let seconds = Math.max(0, Math.floor(ms / 1000))
@@ -133,9 +125,10 @@ function drawPractice(person, actor, world) {
     row.row.hidden = !metric
     if (!metric) continue
     const [current, total] = metric
-    const percent = Math.min(100, Math.floor(current / total * 100))
+    const percent = Math.min(100, current / total * 100)
+    const shown = percent > 0 && percent < 0.01 ? '<0.01' : String(Math.floor(percent * 100) / 100)
     row.caption.textContent = descriptors[key]
-    row.number.textContent = percent + '%'
+    row.number.textContent = shown + '%'
     row.bar.style.width = percent + '%'
     row.track.setAttribute('aria-valuenow', percent)
   }
@@ -145,9 +138,9 @@ function drawPractice(person, actor, world) {
 function drawCharacter(person, actor) {
   const mortal = isMortal(person.stage)
   const cultivation = mortal ? [] : [
-    ['累计修为', niceNumber(person.resources.qi)], ['神识', niceNumber(actor.spirit)],
-    ['肉身', niceNumber(actor.bodyPower)], ['攻击', niceNumber(actor.attack)], ['防御', niceNumber(actor.defense)],
-    ['速度', niceNumber(actor.speed)], ['轮回道蕴', niceNumber(person.legacy)]
+    ['累计修为', formatCount(person.resources.qi)], ['神识', formatCount(actor.spirit)],
+    ['肉身', formatCount(actor.bodyPower)], ['攻击', formatCount(actor.attack)], ['防御', formatCount(actor.defense)],
+    ['速度', formatCount(actor.speed)], ['轮回道蕴', formatCount(person.legacy)]
   ]
   details('attributes', [['道号', person.name], [mortal ? '身份' : '境界', title(person.stage)],
     ['剩余寿元', lifespan(actor.remaining)], ['气运', actor.luck], ['悟性', actor.insight], ...cultivation])
@@ -172,16 +165,16 @@ function drawCharacter(person, actor) {
     return card
   })
   byId('equipment').replaceChildren(...gear)
-  details('bag', Object.entries(resourceNames).filter(([key]) => key !== 'qi').map(([key, name]) => [name, niceNumber(person.resources[key])]))
+  details('bag', Object.entries(resourceNames).filter(([key]) => key !== 'qi').map(([key, name]) => [name, formatCount(person.resources[key])]))
 }
 
 function drawJourney(person, actor, world) {
   const mortal = isMortal(person.stage)
   const encounters = mortal ? [] : [['斗法对手', currentEnemy(person)], ['宗门', actor.sect],
-    ['宗门地位', actor.standing], ['当前委托', currentTask(person)], ['宗门贡献', niceNumber(person.resources.merit)]]
+    ['宗门地位', actor.standing], ['当前委托', currentTask(person)], ['宗门贡献', formatCount(person.resources.merit)]]
   details('sect', [['所处世界', world.world], ['当前去处', world.site], ...encounters])
   details('statistics', [['历练时长', duration(person.time)], ['最高境界', isMortal(person.peak) ? '尚未入道' : title(person.peak)], ['轮回次数', person.lives],
-    ...Object.entries(statNames).map(([key, name]) => [name, niceNumber(person.stats[key])])])
+    ...Object.entries(statNames).map(([key, name]) => [name, formatCount(person.stats[key])])])
 }
 
 function render() {
@@ -222,7 +215,7 @@ function drawReport(result) {
     ...Object.entries(resourceNames).map(([key, label]) => [label, result.resources[key]])]
   for (const [label, value] of stats) {
     const row = node('div')
-    row.append(node('dt', label), node('dd', niceNumber(value)))
+    row.append(node('dt', label), node('dd', formatCount(value)))
     rows.append(row)
   }
   const highlights = result.highlights.map(item => node('p', `${item.kind} · ${item.text}`))

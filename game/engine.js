@@ -1,4 +1,4 @@
-import { FIRST_REALM, birth, equipment, exploreText, fightText, grade, hash, isMortal, itemPower, relic, sect, slots, surroundings, technique, title } from './world.js'
+import { FIRST_REALM, birth, equipment, exploreText, fightText, grade, hash, isMortal, itemPower, layers, realms, relic, sect, slots, surroundings, technique, title } from './world.js'
 
 export const lanes = {
   battle: { name: '斗法', ms: 14000, order: 1, stage: FIRST_REALM },
@@ -37,12 +37,38 @@ export function create(name, seed, now) {
   }
 }
 export const traits = state => birth(state.seed, state.lives)
-const lifeSpan = state => (2700 + state.lives * 90 + state.peak * 185) * 1000
+const realmRank = stage => Math.floor(stage / layers.length)
+const finalNamedRealm = realms.length - 1
+const layerWeights = [0, 0.18, 0.41, 0.72]
+const realmCost = rank => {
+  const steps = Math.min(rank, finalNamedRealm) - 1
+  const beyond = Math.max(0, rank - finalNamedRealm)
+  // The named realms rise geometrically. A polynomial tail keeps the calendar
+  // usable beyond them, including at the edge of JavaScript's timestamp range.
+  return Math.min(MAX_TIME / 32, 360000 * 1.55 ** steps * (1 + beyond / 4) ** 2.1)
+}
+const lifeSpan = state => {
+  const previousSpan = (90 + state.lives * 3) * WORLD_YEAR + state.peak * 185000
+  // A reborn cultivator can regain the two lost layers and attempt the next
+  // breakthrough even if every attempt requires the guaranteed retry.
+  const realmSpan = isMortal(state.peak) ? 0 : Math.ceil(10 * realmCost(realmRank(state.peak)))
+  return Math.min(MAX_TIME, Math.max(previousSpan, realmSpan))
+}
 export const lifeRemaining = state => state.lifeStart + lifeSpan(state) - state.time
-export function threshold(state) {
+function cultivationSpeed(state) {
   const gift = traits(state)
-  const speed = 1 + (gift.insight - 54) / 180 + (gift.rare ? 0.13 : 0) + Math.min(0.35, state.lives / 50)
-  return Math.round((25 + state.stage * 1.85 + Math.floor(state.stage / 4) * 4) * 1000 / speed)
+  return 1 + (gift.insight - 54) / 180 + (gift.rare ? 0.13 : 0) + Math.min(0.35, state.lives / 50)
+}
+export function previousThreshold(state) {
+  return Math.round((25 + state.stage * 1.85 + realmRank(state.stage) * 4) * 1000 / cultivationSpeed(state))
+}
+export function threshold(state) {
+  if (isMortal(state.stage)) return Math.round(150000 / cultivationSpeed(state))
+  const rank = realmRank(state.stage)
+  const base = realmCost(rank)
+  const difference = realmCost(rank + 1) - base
+  const cost = base + difference * layerWeights[state.stage % layers.length]
+  return Math.round(cost / cultivationSpeed(state))
 }
 const qiRate = stage => (BigInt(stage) + 1n) ** 3n
 const add = (state, key, value) => { state.resources[key] = (BigInt(state.resources[key]) + value).toString() }
