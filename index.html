@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101616">
+  <meta name="description" content="踏入青岚，在无尽岁月中修行、游历与轮回。">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./assets/icon-192.png">
+  <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png">
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./game/app.js"></script>
+  <title>凡人修仙传</title>
+</head>
+<body>
+  <header class="topbar">
+    <div class="shell header-inner">
+      <a class="brand" href="#practice" aria-label="凡人修仙传 · 修行"><span class="seal" aria-hidden="true">仙</span><span>凡人修仙传<small>修行志</small></span></a>
+      <nav class="nav" aria-label="修行志导航">
+        <a href="#practice" data-page="practice" aria-current="page"><i>◇</i> 修行</a>
+        <a href="#character" data-page="character"><i>♧</i> 养成</a>
+        <a href="#journey" data-page="journey"><i>◈</i> 游历</a>
+        <a href="#archive" data-page="archive"><i>▤</i> 存档</a>
+      </nav>
+      <span class="running"><span class="dot"></span><span id="status">未立道籍</span></span>
+    </div>
+  </header>
+  <main class="shell">
+    <section class="hero" aria-labelledby="page-title">
+      <div class="hero-inner">
+        <p class="eyebrow"><span class="hero-line"></span><span id="hero-world">青岚山脉</span><span class="divider">·</span><span id="hero-life">第一世</span></p>
+        <h1 id="page-title">凡人修仙传</h1>
+        <p class="hero-copy" id="hero-copy">一息入道，万古修行。</p>
+        <form id="create-form" class="create-form">
+          <label for="name" class="sr-only">道号</label>
+          <input id="name" maxlength="16" placeholder="取一道号" autocomplete="off" spellcheck="false">
+          <button class="primary" type="submit">踏入仙途 <span aria-hidden="true">→</span></button>
+        </form>
+        <div class="hero-player" id="hero-player" hidden><span class="player-name" id="player-name"></span><span class="badge" id="hero-realm"></span></div>
+      </div>
+      <div class="hero-chapter"><span>入</span><span>道</span></div>
+      <div class="hero-caption">青岚山 · 引气之地</div>
+    </section>
+
+    <p id="notice" class="notice" role="status" hidden></p>
+    <section id="settlement" class="card settlement" aria-label="离线修炼报告" hidden>
+      <header class="card-head"><h2><span class="head-icon">◈</span> 离线修炼报告</h2><button id="dismiss-report" class="quiet">收起</button></header>
+      <div id="report-content" class="report-content"></div>
+    </section>
+
+    <div id="panel-practice" class="page">
+      <section class="overview card" aria-label="修行总览">
+        <div class="overview-main"><span class="metric-icon">階</span><div><span class="metric-label">当前境界</span><strong id="summary-realm">凡人初期</strong></div></div>
+        <div><span class="metric-label">综合战力</span><strong id="summary-power">·</strong></div>
+        <div><span class="metric-label">剩余寿元</span><strong id="summary-life">·</strong></div>
+        <div><span class="metric-label">轮回次数</span><strong id="summary-lives">0 <small>世</small></strong></div>
+      </section>
+      <div class="dashboard">
+        <section class="card flow-card">
+          <header class="card-head"><h2><span class="head-icon">◈</span> 自行修炼</h2><span class="subtle"><span class="dot"></span> <span id="flow-status">待入道</span></span></header>
+          <div id="activities" class="activities"></div>
+        </section>
+        <div class="rail">
+          <section class="card identity-card">
+            <header class="card-head"><h2><span class="head-icon">◇</span> 道籍</h2><a href="#character" class="text-link">查看养成 →</a></header>
+            <dl id="identity" class="details"></dl>
+          </section>
+          <section class="card log-card">
+            <header class="card-head"><h2><span class="head-icon">▤</span> 修仙日志</h2><a href="#journey" class="text-link">游历见闻 →</a></header>
+            <ol id="short-log" class="timeline"></ol>
+          </section>
+        </div>
+      </div>
+    </div>
+
+    <div id="panel-character" class="page dashboard" hidden>
+      <div class="rail">
+        <section class="card"><header class="card-head"><h2><span class="head-icon">◇</span> 角色属性</h2></header><dl id="attributes" class="details"></dl></section>
+        <section class="card"><header class="card-head"><h2><span class="head-icon">◈</span> 功法与传承</h2></header><div id="techniques" class="body-content"></div></section>
+      </div>
+      <div class="rail">
+        <section class="card"><header class="card-head"><h2><span class="head-icon">剑</span> 随身法器</h2></header><div id="equipment" class="equipment"></div></section>
+        <section class="card"><header class="card-head"><h2><span class="head-icon">▤</span> 储物袋</h2></header><dl id="bag" class="details"></dl></section>
+      </div>
+    </div>
+
+    <div id="panel-journey" class="page dashboard" hidden>
+      <section class="card"><header class="card-head"><h2><span class="head-icon">▤</span> 修仙日志</h2><span class="subtle">最近见闻</span></header><ol id="full-log" class="timeline"></ol></section>
+      <div class="rail">
+        <section class="card"><header class="card-head"><h2><span class="head-icon">山</span> 地图与宗门</h2></header><dl id="sect" class="details"></dl></section>
+        <section class="card"><header class="card-head"><h2><span class="head-icon">◈</span> 修行纪事</h2></header><dl id="statistics" class="details"></dl></section>
+      </div>
+    </div>
+
+    <div id="panel-archive" class="page dashboard" hidden>
+      <section class="card">
+        <header class="card-head"><h2><span class="head-icon">▤</span> 道籍存档</h2><span id="save-state" class="subtle">未立道籍</span></header>
+        <div class="body-content archive">
+          <p>道籍自动保存在这台设备。离开后再次打开，游戏会按上次存档的时辰补算修行。清除网站数据前，请先导出存档。</p>
+          <div class="actions"><button class="primary" id="export-save" type="button" disabled>导出道籍</button><button class="secondary" id="import-save" type="button">导入道籍</button><input id="save-file" type="file" accept=".json,application/json" hidden></div>
+          <div id="import-preview" class="import-preview" hidden><p id="import-summary"></p><div class="actions"><button class="primary" id="apply-import" type="button">采用此道籍</button><button class="secondary" id="cancel-import" type="button">取消</button></div></div>
+          <button class="quiet" id="restore-backup" type="button">查看上一份自动备份</button>
+          <button class="quiet" id="show-report" type="button" disabled>查看本次离线报告</button>
+        </div>
+      </section>
+      <section class="card"><header class="card-head"><h2><span class="head-icon">◇</span> 添加到主屏幕</h2></header><div class="body-content archive"><p>在 iPhone 的 Safari 中打开游戏，点按「分享」→「添加到主屏幕」。等页面完成初次联网加载后，即可断网打开。</p><p id="pwa-state">正在检查离线缓存…</p></div></section>
+    </div>
+  </main>
+  <footer class="footer shell"><span>凡人修仙传</span><span>岁月不居，修行不息</span></footer>
+</body>
+</html>

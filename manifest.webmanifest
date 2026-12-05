@@ -1,0 +1,17 @@
+{
+  "id": "./",
+  "name": "凡人修仙传",
+  "short_name": "修仙传",
+  "description": "一息入道，万古修行。",
+  "lang": "zh-Hans",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#101616",
+  "theme_color": "#101616",
+  "icons": [
+    { "src": "./assets/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./assets/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
